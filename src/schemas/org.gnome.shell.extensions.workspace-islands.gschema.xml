@@ -51,6 +51,16 @@
       </description>
     </key>
 
+    <key name="follow-moved-window" type="b">
+      <default>false</default>
+      <summary>Switch to the destination workspace when moving a window</summary>
+      <description>
+        When moving the focused window with the keyboard shortcut, follow it to
+        the destination virtual workspace and keep it focused — matching GNOME's
+        native move-to-workspace behaviour.
+      </description>
+    </key>
+
     <key name="debug-logging" type="b">
       <default>false</default>
       <summary>Log state transitions to the journal</summary>

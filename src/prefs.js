@@ -102,6 +102,9 @@ export default class WorkspaceIslandsPreferences extends ExtensionPreferences {
             ['switcher-popup', _('On-screen indicator'),
                 _('The workspace dots GNOME shows on a switch, on the monitor ' +
                 'that changed.')],
+            ['follow-moved-window', _('Follow moved window'),
+                _('Switch to the destination workspace and keep focus when ' +
+                'moving a window with a shortcut, matching GNOME.')],
         ];
 
         for (const [key, title, subtitle] of rows) {

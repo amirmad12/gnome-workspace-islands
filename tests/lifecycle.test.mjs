@@ -563,6 +563,22 @@ test('moving the focused window away hands focus to what is left on screen', () 
     assert.equal(display.focus_window, files);
 });
 
+test('follow-moved-window switches to the destination and keeps the window focused', () => {
+    const ext = makeExtension();
+    ext._settings.set('follow-moved-window', true);
+    const state = ext._registry.forConnector('HDMI-1');
+    const [files, terminal] = ['files', 'terminal'].map(wmClass => open({ wmClass }));
+    terminal.activate();
+
+    ext._moveFocused(1);
+
+    assert.equal(state.activeIndex, 1);
+    assert.equal(state.indexOf(terminal), 1);
+    assert.equal(isParked(terminal), false);
+    assert.equal(isParked(files), true);
+    assert.equal(display.focus_window, terminal);
+});
+
 function captureLog(callback) {
     const lines = [];
     const original = console.log;

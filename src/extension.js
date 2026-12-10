@@ -582,7 +582,17 @@ export default class WorkspaceIslands extends Extension {
 
         const wasOnScreen = from === state.activeIndex;
         const to = (from + delta + state.size) % state.size;
-        state.moveWindowTo(window, to);
+        if (!state.moveWindowTo(window, to))
+            return;
+
+        if (wasOnScreen && this._settings?.get_boolean('follow-moved-window')) {
+            const dest = state.indexOf(window);
+            if (dest !== -1) {
+                this._commitSwitch(state, dest, { slid: false });
+                window.activate(global.get_current_time());
+                return;
+            }
+        }
 
         if (wasOnScreen)
             this._focusActive(state);
