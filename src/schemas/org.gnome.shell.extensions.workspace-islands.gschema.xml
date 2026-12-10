@@ -71,6 +71,21 @@
       </description>
     </key>
 
+    <key name="fullscreen-own-workspace" type="s">
+      <choices>
+        <choice value="off"/>
+        <choice value="fullscreen"/>
+        <choice value="maximized"/>
+      </choices>
+      <default>'off'</default>
+      <summary>Move fullscreen or maximized windows to their own workspace</summary>
+      <description>
+        When a window enters fullscreen (F11) or is maximized while sharing its
+        workspace with other windows, move it to a dedicated empty workspace on
+        the same monitor and return it on exit.
+      </description>
+    </key>
+
     <key name="debug-logging" type="b">
       <default>false</default>
       <summary>Log state transitions to the journal</summary>

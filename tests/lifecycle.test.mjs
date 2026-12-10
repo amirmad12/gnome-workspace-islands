@@ -165,6 +165,7 @@ class FakeSettings extends Emitter {
 
     get_boolean(key) { return Boolean(this._values[key]); }
     get_int(key) { return this._values[key]; }
+    get_string(key) { return this._values[key] ?? ''; }
     get_strv(key) { return this._values[key] ?? []; }
 
     set(key, value) {
@@ -225,8 +226,12 @@ function makeExtension({ dynamic = false, count = 4, debug = false, settings = {
         _persistence: null,
         _registry: new Registry(count, dynamic),
         _windowSignals: new Map(),
+        _dedicatedSignals: new Map(),
+        _dedicatedOrigin: new WeakMap(),
+        _dedicatedMoving: false,
         _signals: [],
         _settleId: 0,
+        _primaryFocusId: 0,
         _layoutChanging: false,
         _keys: new FakeKeys(),
         _indicator: null,
@@ -740,6 +745,72 @@ test('forward-to-primary keeps shortcuts on primary after switching to an empty 
         delete globalThis.workspace_manager;
         delete Main.wm.actionMoveWorkspace;
     }
+});
+
+test('fullscreen-own-workspace moves a secondary window to an empty workspace and returns it', () => {
+    const ext = makeExtension({ dynamic: true });
+    ext._settings.set('fullscreen-own-workspace', 'fullscreen');
+    const state = ext._registry.forConnector('HDMI-1');
+    const [files, video] = ['files', 'video'].map(wmClass => open({ wmClass }));
+    video.fullscreen = false;
+    video.is_fullscreen = () => video.fullscreen;
+    video.activate();
+
+    // Entering fullscreen moves video to the trailing empty workspace and switches to it.
+    video.fullscreen = true;
+    video._signals.emit('notify::fullscreen');
+
+    assert.equal(state.activeIndex, 1);
+    assert.equal(state.indexOf(video), 1);
+    assert.equal(state.indexOf(files), 0);
+    assert.equal(display.focus_window, video);
+
+    // Exiting fullscreen returns video to workspace 0.
+    video.fullscreen = false;
+    video._signals.emit('notify::fullscreen');
+
+    assert.equal(state.activeIndex, 0);
+    assert.equal(state.indexOf(video), 0);
+    assert.equal(display.focus_window, video);
+});
+
+test('fullscreen-own-workspace maximized mode moves a primary window and returns it', () => {
+    const ext = makeExtension();
+    ext._settings.set('fullscreen-own-workspace', 'maximized');
+    const other = new ShellWindow({ monitor: 0, wmClass: 'files' });
+    const browser = new ShellWindow({ monitor: 0, wmClass: 'browser' });
+    windows.push(other, browser);
+    display.emit('window-created', browser);
+
+    const moved = [];
+    const ws0 = { index: () => 0, list_windows: () => [other, browser] };
+    const ws1 = { index: () => 1, list_windows: () => [] };
+    let activeWs = ws0;
+
+    globalThis.workspace_manager = {
+        n_workspaces: 2,
+        get_active_workspace: () => activeWs,
+        get_workspace_by_index: i => (i === 0 ? ws0 : ws1),
+    };
+    Main.wm.actionMoveWindow = (win, ws) => {
+        activeWs = ws;
+        moved.push([win, ws.index()]);
+    };
+
+    try {
+        browser.maximized_horizontally = true;
+        browser.maximized_vertically = true;
+        browser._signals.emit('notify::maximized-vertically');
+
+        browser.maximized_horizontally = false;
+        browser.maximized_vertically = false;
+        browser._signals.emit('notify::maximized-vertically');
+    } finally {
+        delete globalThis.workspace_manager;
+        delete Main.wm.actionMoveWindow;
+    }
+
+    assert.deepEqual(moved, [[browser, 1], [browser, 0]]);
 });
 
 test('an unmanageable window is never adopted and never wired', () => {

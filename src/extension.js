@@ -48,6 +48,9 @@ export default class WorkspaceIslands extends Extension {
         this._registry.syncMonitors();
 
         this._windowSignals = new Map();
+        this._dedicatedSignals = new Map();
+        this._dedicatedOrigin = new WeakMap();
+        this._dedicatedMoving = false;
         this._signals = [];
         this._settleId = 0;
         this._primaryFocusId = 0;
@@ -152,6 +155,13 @@ export default class WorkspaceIslands extends Extension {
         }
         this._windowSignals = null;
 
+        for (const [window, ids] of this._dedicatedSignals ?? []) {
+            for (const id of ids)
+                window.disconnect(id);
+        }
+        this._dedicatedSignals = null;
+        this._dedicatedOrigin = null;
+
         for (const [object, id] of this._signals ?? [])
             object.disconnect(id);
         this._signals = null;
@@ -195,8 +205,10 @@ export default class WorkspaceIslands extends Extension {
     }
 
     _adoptExistingWindows() {
-        for (const window of this._shellWindows())
+        for (const window of this._shellWindows()) {
             this._trackWindow(window);
+            this._watchDedicated(window);
+        }
     }
 
     _shellWindows() {
@@ -208,6 +220,7 @@ export default class WorkspaceIslands extends Extension {
     _connectSignals() {
         this._connect(global.display, 'window-created', (_d, window) => {
             this._trackWindow(window);
+            this._watchDedicated(window);
         });
 
         this._connect(global.display, 'window-entered-monitor', (_d, _index, window) => {
@@ -283,6 +296,10 @@ export default class WorkspaceIslands extends Extension {
         this._connect(global.display, 'notify::focus-window', () => {
             if (global.display.focus_window)
                 this._registry?.holdFocus(null);
+        });
+
+        this._connect(this._settings, 'changed::fullscreen-own-workspace', () => {
+            this._syncDedicatedWatchers();
         });
     }
 
@@ -704,6 +721,185 @@ export default class WorkspaceIslands extends Extension {
             this._focusActive(state);
         this._afterChange(
             `moved window to virtual workspace ${to + 1} on ${state.connector}`);
+    }
+
+    _syncDedicatedWatchers() {
+        const mode = this._settings?.get_string?.('fullscreen-own-workspace') || 'off';
+        if (mode === 'off') {
+            for (const [window, ids] of this._dedicatedSignals ?? []) {
+                for (const id of ids)
+                    window.disconnect(id);
+            }
+            this._dedicatedSignals?.clear();
+            return;
+        }
+
+        for (const window of this._shellWindows())
+            this._watchDedicated(window);
+    }
+
+    _watchDedicated(window) {
+        const mode = this._settings?.get_string?.('fullscreen-own-workspace') || 'off';
+        if (mode === 'off' || !isManageable(window) || !this._dedicatedSignals || this._dedicatedSignals.has(window))
+            return;
+
+        const onState = () => this._onDedicatedStateChanged(window);
+        const ids = [
+            window.connect('notify::fullscreen', onState),
+            window.connect('notify::maximized-horizontally', onState),
+            window.connect('notify::maximized-vertically', onState),
+            window.connect('unmanaged', () => {
+                this._dedicatedOrigin?.delete(window);
+                const list = this._dedicatedSignals?.get(window);
+                if (list) {
+                    for (const id of list)
+                        window.disconnect(id);
+                    this._dedicatedSignals.delete(window);
+                }
+            }),
+        ];
+        this._dedicatedSignals.set(window, ids);
+    }
+
+    _isDedicatedActive(window, mode) {
+        if (mode === 'fullscreen')
+            return Boolean(window.is_fullscreen?.() ?? window.fullscreen);
+
+        if (mode === 'maximized')
+            return Boolean(window.maximized_horizontally && window.maximized_vertically);
+
+        return false;
+    }
+
+    _onDedicatedStateChanged(window) {
+        if (this._layoutSettling || this._dedicatedMoving || !this._settings)
+            return;
+
+        const mode = this._settings.get_string?.('fullscreen-own-workspace') || 'off';
+        if (mode === 'off')
+            return;
+
+        this._dedicatedMoving = true;
+        try {
+            if (this._isDedicatedActive(window, mode))
+                this._enterDedicatedWorkspace(window);
+            else
+                this._leaveDedicatedWorkspace(window);
+        } finally {
+            this._dedicatedMoving = false;
+        }
+    }
+
+    _enterDedicatedWorkspace(window) {
+        if (this._dedicatedOrigin?.has(window))
+            return;
+
+        const state = this._registry?.forWindow(window);
+        if (state) {
+            const from = state.indexOf(window);
+            if (from === -1 || from !== state.activeIndex)
+                return;
+
+            const others = state.activeWindows.filter(w => w !== window && !w.minimized);
+            if (others.length === 0)
+                return;
+
+            // Prefer the trailing spare (guaranteed empty in dynamic mode), else any empty workspace.
+            let target = state.size - 1;
+            if (state.windowsOn(target).length > 0) {
+                target = -1;
+                for (let i = 0; i < state.size; i++) {
+                    if (i !== from && state.windowsOn(i).length === 0) {
+                        target = i;
+                        break;
+                    }
+                }
+            }
+            if (target === -1 || target === from)
+                return;
+
+            this._dedicatedOrigin.set(window, { connector: state.connector, index: from });
+            if (!state.moveWindowTo(window, target)) {
+                this._dedicatedOrigin.delete(window);
+                return;
+            }
+
+            const dest = state.indexOf(window);
+            if (dest !== -1) {
+                this._requestSwitch(state, dest, dest > state.activeIndex);
+                window.activate(global.get_current_time());
+            }
+            return;
+        }
+
+        const wm = global.workspace_manager;
+        const active = wm?.get_active_workspace();
+        if (!active)
+            return;
+
+        const primary = Main.layoutManager.primaryIndex;
+        const others = (active.list_windows?.() ?? []).filter(
+            w => w !== window && w.get_monitor() === primary && !w.minimized && !w.skip_taskbar
+        );
+        if (others.length === 0)
+            return;
+
+        const last = wm.get_workspace_by_index(wm.n_workspaces - 1);
+        const lastPrimaryCount = (last?.list_windows?.() ?? []).filter(
+            w => w.get_monitor() === primary && !w.minimized && !w.skip_taskbar
+        ).length;
+        const target = (last && last !== active && lastPrimaryCount === 0)
+            ? last
+            : wm.append_new_workspace?.(false, global.get_current_time());
+        if (!target || target === active)
+            return;
+
+        this._dedicatedOrigin.set(window, { primary: true, workspace: active });
+        if (Main.wm.actionMoveWindow) {
+            Main.wm.actionMoveWindow(window, target);
+        } else {
+            window.change_workspace(target);
+            target.activate_with_focus(window, global.get_current_time());
+        }
+    }
+
+    _leaveDedicatedWorkspace(window) {
+        const origin = this._dedicatedOrigin?.get(window);
+        if (!origin)
+            return;
+        this._dedicatedOrigin.delete(window);
+
+        if (origin.primary) {
+            const target = origin.workspace;
+            if (!target || target.index?.() < 0)
+                return;
+
+            if (Main.wm.actionMoveWindow) {
+                Main.wm.actionMoveWindow(window, target);
+            } else {
+                window.change_workspace(target);
+                target.activate_with_focus(window, global.get_current_time());
+            }
+            return;
+        }
+
+        const state = this._registry?.forWindow(window);
+        if (!state || state.connector !== origin.connector)
+            return;
+
+        const dest = Math.min(origin.index, state.size - 1);
+        const from = state.indexOf(window);
+        if (from === -1 || from === dest)
+            return;
+
+        if (!state.moveWindowTo(window, dest))
+            return;
+
+        const landed = state.indexOf(window);
+        if (landed !== -1) {
+            this._requestSwitch(state, landed, landed > state.activeIndex);
+            window.activate(global.get_current_time());
+        }
     }
 
     _log(message) {

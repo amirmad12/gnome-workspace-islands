@@ -116,6 +116,29 @@ export default class WorkspaceIslandsPreferences extends ExtensionPreferences {
             group.add(row);
         }
 
+        const dedicatedValues = ['off', 'fullscreen', 'maximized'];
+        const dedicatedLabels = [_('Off'), _('Fullscreen (F11)'), _('Maximized')];
+        const dedicated = new Adw.ComboRow({
+            title: _('Own workspace for fullscreen'),
+            subtitle: _('Move a fullscreen or maximized window to its own ' +
+                'workspace when other windows share the current one.'),
+            model: Gtk.StringList.new(dedicatedLabels),
+            selected: Math.max(0, dedicatedValues.indexOf(
+                settings.get_string('fullscreen-own-workspace'))),
+        });
+        dedicated.connect('notify::selected', () => {
+            const value = dedicatedValues[dedicated.selected] ?? 'off';
+            if (settings.get_string('fullscreen-own-workspace') !== value)
+                settings.set_string('fullscreen-own-workspace', value);
+        });
+        settings.connect('changed::fullscreen-own-workspace', () => {
+            const idx = Math.max(0, dedicatedValues.indexOf(
+                settings.get_string('fullscreen-own-workspace')));
+            if (dedicated.selected !== idx)
+                dedicated.selected = idx;
+        });
+        group.add(dedicated);
+
         return group;
     }
 
