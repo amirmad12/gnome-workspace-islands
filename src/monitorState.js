@@ -183,7 +183,7 @@ export class MonitorState {
                 target = this.indexForPlacement(window);
             }
         }
-        if (target < 0)
+        if (target < 0 && trustPlacement)
             target = this.indexForApp(window);
         if (target < 0)
             target = this.activeIndex;

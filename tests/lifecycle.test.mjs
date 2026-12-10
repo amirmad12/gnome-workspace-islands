@@ -418,6 +418,19 @@ test('a window dragged onto the monitor lands on the workspace on screen', () =>
     assert.equal(isShown(d), true);
 });
 
+test('a window moved onto a monitor ignores saved app rules and lands on screen', () => {
+    const ext = makeExtension();
+    const state = ext._registry.forConnector('HDMI-1');
+    const browser = new ShellWindow({ monitor: 0, wmClass: 'brave-browser' });
+    windows.push(browser);
+    state.rememberApp(browser, 2);
+
+    browser.move_to_monitor(1);
+
+    assert.equal(state.indexOf(browser), 0);
+    assert.equal(isShown(browser), true);
+});
+
 test('a window moved to the primary during a layout change is not left parked', () => {
     const ext = makeExtension();
     const { state, a, b, c } = arrange(ext);
