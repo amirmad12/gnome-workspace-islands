@@ -9,6 +9,7 @@ import { isManageable } from './windowFilter.js';
 
 // Below 2, overview.js and slide.js treat the monitor as having no virtual workspaces.
 const MIN_SIZE = 2;
+const PRIMARY_FOCUS = Symbol('primary');
 
 // Bounds sizes read from gsettings so a corrupt saved index cannot allocate inside enable().
 const MAX_RESTORE_SIZE = 36;
@@ -529,6 +530,10 @@ export class Registry {
         this._heldFocus = connector;
     }
 
+    holdPrimaryFocus() {
+        this._heldFocus = PRIMARY_FOCUS;
+    }
+
     ensureConnector(connector) {
         if (!this._states.has(connector))
             this._createState(connector);
@@ -560,7 +565,7 @@ export class Registry {
     // Focus decides, not the pointer: shortcuts come from the keyboard; the pointer is a fallback.
     forFocusedMonitor() {
         if (this._heldFocus && !global.display.focus_window)
-            return this.forConnector(this._heldFocus);
+            return this._heldFocus === PRIMARY_FOCUS ? null : this.forConnector(this._heldFocus);
 
         const index = focusedMonitorIndex();
         if (index < 0 || index === Main.layoutManager.primaryIndex)
@@ -594,7 +599,7 @@ export class Registry {
                 state.detach();
         }
 
-        if (this._heldFocus && !live.has(this._heldFocus))
+        if (this._heldFocus && this._heldFocus !== PRIMARY_FOCUS && !live.has(this._heldFocus))
             this._heldFocus = null;
     }
 

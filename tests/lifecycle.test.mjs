@@ -651,6 +651,7 @@ test('forward-to-primary routes switch and move-window shortcuts to native works
     const movedWindows = [];
     const workspaces = [0, 1, 2].map(i => ({
         index: i,
+        list_windows: () => [browser],
         get_neighbor: dir => workspaces[i + dir] ?? null,
     }));
     let activeIdx = 0;
@@ -681,6 +682,51 @@ test('forward-to-primary routes switch and move-window shortcuts to native works
 
     assert.deepEqual(movedWorkspaces, [1, 2]);
     assert.deepEqual(movedWindows, [[browser, 1]]);
+});
+
+test('forward-to-primary keeps shortcuts on primary after switching to an empty workspace', () => {
+    const ext = makeExtension();
+    ext._settings.set('forward-to-primary', true);
+    const primaryWin = new ShellWindow({ monitor: 0, wmClass: 'browser' });
+    const secondaryWin = open({ wmClass: 'terminal' });
+    windows.push(primaryWin);
+    primaryWin.activate();
+    display.pointerMonitor = 1;
+
+    const workspaces = [
+        { index: 0, list_windows: () => [primaryWin, secondaryWin] },
+        { index: 1, list_windows: () => [secondaryWin] },
+    ];
+    workspaces[0].get_neighbor = dir => (dir === 1 ? workspaces[1] : null);
+    workspaces[1].get_neighbor = dir => (dir === -1 ? workspaces[0] : null);
+    let activeIdx = 0;
+
+    globalThis.workspace_manager = {
+        n_workspaces: workspaces.length,
+        get_active_workspace: () => workspaces[activeIdx],
+        get_workspace_by_index: i => workspaces[i],
+    };
+    Main.wm.actionMoveWorkspace = ws => {
+        activeIdx = ws.index;
+        // Simulate Mutter handing focus to the sticky secondary window on an empty primary workspace.
+        if (ws.index === 1)
+            secondaryWin.activate();
+    };
+
+    try {
+        ext._switchRelative(1);
+        assert.equal(activeIdx, 1);
+        assert.equal(display.focus_window, null);
+        assert.equal(ext._registry.forFocusedMonitor(), null);
+
+        // Next switch stays on primary and restores focus to primaryWin.
+        ext._switchRelative(-1);
+        assert.equal(activeIdx, 0);
+        assert.equal(display.focus_window, primaryWin);
+    } finally {
+        delete globalThis.workspace_manager;
+        delete Main.wm.actionMoveWorkspace;
+    }
 });
 
 test('an unmanageable window is never adopted and never wired', () => {

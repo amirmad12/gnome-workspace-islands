@@ -50,6 +50,7 @@ export default class WorkspaceIslands extends Extension {
         this._windowSignals = new Map();
         this._signals = [];
         this._settleId = 0;
+        this._primaryFocusId = 0;
         this._layoutChanging = false;
         this._keys = new Keybindings(this._settings);
 
@@ -118,6 +119,10 @@ export default class WorkspaceIslands extends Extension {
         if (this._settleId) {
             GLib.Source.remove(this._settleId);
             this._settleId = 0;
+        }
+        if (this._primaryFocusId) {
+            GLib.Source.remove(this._primaryFocusId);
+            this._primaryFocusId = 0;
         }
 
         // Flush before tearing anything down, or the last pending changes are lost on logout.
@@ -488,10 +493,7 @@ export default class WorkspaceIslands extends Extension {
         if (!target || target === wm.get_active_workspace())
             return;
 
-        if (Main.wm.actionMoveWorkspace)
-            Main.wm.actionMoveWorkspace(target);
-        else
-            target.activate(global.get_current_time());
+        this._activatePrimaryWorkspace(target);
     }
 
     _switchPrimaryRelative(delta) {
@@ -505,10 +507,50 @@ export default class WorkspaceIslands extends Extension {
         if (!target || target === active)
             return;
 
+        this._activatePrimaryWorkspace(target);
+    }
+
+    _activatePrimaryWorkspace(target) {
         if (Main.wm.actionMoveWorkspace)
             Main.wm.actionMoveWorkspace(target);
         else
             target.activate(global.get_current_time());
+
+        this._keepPrimaryFocus(target);
+
+        // Mutter may hand focus to a sticky secondary window on the next idle tick.
+        if (this._primaryFocusId)
+            GLib.Source.remove(this._primaryFocusId);
+        if (GLib.idle_add) {
+            this._primaryFocusId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this._primaryFocusId = 0;
+                this._keepPrimaryFocus(target);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
+    _keepPrimaryFocus(target) {
+        if (global.workspace_manager?.get_active_workspace() !== target)
+            return;
+
+        const primary = Main.layoutManager.primaryIndex;
+        const shown = (target.list_windows?.() ?? []).filter(
+            w => w.get_monitor() === primary && !w.minimized && !w.skip_taskbar
+        );
+
+        if (shown.length > 0) {
+            const current = global.display.focus_window;
+            if (!current || current.get_monitor() !== primary) {
+                const top = global.display.sort_windows_by_stacking(shown).at(-1);
+                top?.activate(global.get_current_time());
+            }
+            return;
+        }
+
+        // Empty primary workspace: prevent Mutter from handing focus to a sticky secondary window.
+        global.display.unset_input_focus(global.get_current_time());
+        this._registry?.holdPrimaryFocus();
     }
 
     _movePrimaryFocused(window, delta) {
