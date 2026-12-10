@@ -301,6 +301,21 @@ export default class WorkspaceIslands extends Extension {
         this._connect(this._settings, 'changed::fullscreen-own-workspace', () => {
             this._syncDedicatedWatchers();
         });
+
+        if (global.workspace_manager) {
+            this._connect(global.workspace_manager, 'active-workspace-changed', () => {
+                if (this._layoutSettling || !this._settings?.get_boolean('forward-to-primary'))
+                    return;
+
+                const focus = global.display.focus_window;
+                if (focus && this._registry?.forWindow(focus))
+                    return;
+
+                const active = global.workspace_manager.get_active_workspace();
+                if (active)
+                    this._schedulePrimaryFocus(active);
+            });
+        }
     }
 
     _onWindowEnteredMonitor(window) {
@@ -533,6 +548,10 @@ export default class WorkspaceIslands extends Extension {
         else
             target.activate(global.get_current_time());
 
+        this._schedulePrimaryFocus(target);
+    }
+
+    _schedulePrimaryFocus(target) {
         this._keepPrimaryFocus(target);
 
         // Mutter may hand focus to a sticky secondary window on the next idle tick.
@@ -558,7 +577,7 @@ export default class WorkspaceIslands extends Extension {
 
         if (shown.length > 0) {
             const current = global.display.focus_window;
-            if (!current || current.get_monitor() !== primary) {
+            if (!current || !shown.includes(current)) {
                 const top = global.display.sort_windows_by_stacking(shown).at(-1);
                 top?.activate(global.get_current_time());
             }

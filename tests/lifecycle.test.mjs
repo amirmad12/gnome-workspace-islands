@@ -747,6 +747,42 @@ test('forward-to-primary keeps shortcuts on primary after switching to an empty 
     }
 });
 
+test('forward-to-primary moves focus off the old workspace window onto the new one', () => {
+    const ext = makeExtension();
+    ext._settings.set('forward-to-primary', true);
+    const terminal = new ShellWindow({ monitor: 0, wmClass: 'terminal' });
+    const browser = new ShellWindow({ monitor: 0, wmClass: 'browser' });
+    windows.push(terminal, browser);
+    terminal.activate();
+
+    const workspaces = [
+        { index: 0, list_windows: () => [terminal] },
+        { index: 1, list_windows: () => [browser] },
+    ];
+    workspaces[0].get_neighbor = dir => (dir === 1 ? workspaces[1] : null);
+    workspaces[1].get_neighbor = dir => (dir === -1 ? workspaces[0] : null);
+    let activeIdx = 0;
+
+    globalThis.workspace_manager = {
+        n_workspaces: workspaces.length,
+        get_active_workspace: () => workspaces[activeIdx],
+        get_workspace_by_index: i => workspaces[i],
+    };
+    // Simulate actionMoveWorkspace switching the workspace without moving focus off terminal.
+    Main.wm.actionMoveWorkspace = ws => {
+        activeIdx = ws.index;
+    };
+
+    try {
+        ext._switchRelative(1);
+        assert.equal(activeIdx, 1);
+        assert.equal(display.focus_window, browser);
+    } finally {
+        delete globalThis.workspace_manager;
+        delete Main.wm.actionMoveWorkspace;
+    }
+});
+
 test('fullscreen-own-workspace moves a secondary window to an empty workspace and returns it', () => {
     const ext = makeExtension({ dynamic: true });
     ext._settings.set('fullscreen-own-workspace', 'fullscreen');
