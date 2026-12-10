@@ -105,6 +105,9 @@ export default class WorkspaceIslandsPreferences extends ExtensionPreferences {
             ['follow-moved-window', _('Follow moved window'),
                 _('Switch to the destination workspace and keep focus when ' +
                 'moving a window with a shortcut, matching GNOME.')],
+            ['forward-to-primary', _('Forward shortcuts to primary monitor'),
+                _('Use the same workspace and move-window shortcuts on the ' +
+                'primary monitor when it is focused.')],
         ];
 
         for (const [key, title, subtitle] of rows) {

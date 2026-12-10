@@ -2,6 +2,7 @@
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension, gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -467,11 +468,66 @@ export default class WorkspaceIslands extends Extension {
     _switchTo(index, forward) {
         const state = this._registry.forFocusedMonitor();
         if (!state) {
+            if (this._settings?.get_boolean('forward-to-primary')) {
+                this._switchPrimaryTo(index);
+                return;
+            }
             this._log(`no-op: ${this._registry.describeFocusTarget()}`);
             return;
         }
 
         this._requestSwitch(state, index, forward);
+    }
+
+    _switchPrimaryTo(index) {
+        const wm = global.workspace_manager;
+        if (!wm || index < 0 || index >= wm.n_workspaces)
+            return;
+
+        const target = wm.get_workspace_by_index(index);
+        if (!target || target === wm.get_active_workspace())
+            return;
+
+        if (Main.wm.actionMoveWorkspace)
+            Main.wm.actionMoveWorkspace(target);
+        else
+            target.activate(global.get_current_time());
+    }
+
+    _switchPrimaryRelative(delta) {
+        const wm = global.workspace_manager;
+        const active = wm?.get_active_workspace();
+        if (!active)
+            return;
+
+        const dir = delta > 0 ? Meta.MotionDirection.RIGHT : Meta.MotionDirection.LEFT;
+        const target = active.get_neighbor(dir);
+        if (!target || target === active)
+            return;
+
+        if (Main.wm.actionMoveWorkspace)
+            Main.wm.actionMoveWorkspace(target);
+        else
+            target.activate(global.get_current_time());
+    }
+
+    _movePrimaryFocused(window, delta) {
+        const wm = global.workspace_manager;
+        const active = wm?.get_active_workspace();
+        if (!active)
+            return;
+
+        const dir = delta > 0 ? Meta.MotionDirection.RIGHT : Meta.MotionDirection.LEFT;
+        const target = active.get_neighbor(dir);
+        if (!target || target === active)
+            return;
+
+        if (Main.wm.actionMoveWindow) {
+            Main.wm.actionMoveWindow(window, target);
+        } else {
+            window.change_workspace(target);
+            target.activate_with_focus(window, global.get_current_time());
+        }
     }
 
     _requestSwitch(state, index, forward) {
@@ -531,6 +587,10 @@ export default class WorkspaceIslands extends Extension {
     _switchRelative(delta) {
         const state = this._registry.forFocusedMonitor();
         if (!state) {
+            if (this._settings?.get_boolean('forward-to-primary')) {
+                this._switchPrimaryRelative(delta);
+                return;
+            }
             this._log(`no-op: ${this._registry.describeFocusTarget()}`);
             return;
         }
@@ -570,6 +630,10 @@ export default class WorkspaceIslands extends Extension {
 
         const state = this._registry.forWindow(window);
         if (!state) {
+            if (this._settings?.get_boolean('forward-to-primary')) {
+                this._movePrimaryFocused(window, delta);
+                return;
+            }
             this._log(`no-op: ${this._registry.describeFocusTarget()}`);
             return;
         }

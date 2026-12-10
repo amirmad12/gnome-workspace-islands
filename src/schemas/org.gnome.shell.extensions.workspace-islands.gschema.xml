@@ -61,6 +61,16 @@
       </description>
     </key>
 
+    <key name="forward-to-primary" type="b">
+      <default>false</default>
+      <summary>Forward workspace shortcuts to the primary monitor when focused</summary>
+      <description>
+        When focus is on the primary monitor, forward the switch and move-window
+        shortcuts to GNOME's native workspaces instead of treating them as a
+        no-op, so one set of shortcuts works across every monitor.
+      </description>
+    </key>
+
     <key name="debug-logging" type="b">
       <default>false</default>
       <summary>Log state transitions to the journal</summary>

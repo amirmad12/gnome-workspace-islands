@@ -86,6 +86,10 @@ const GLib = {
     },
 };
 
+const Meta = {
+    MotionDirection: { LEFT: -1, RIGHT: 1 },
+};
+
 const Main = {
     layoutManager,
     sessionMode: { isLocked: false },
@@ -97,6 +101,7 @@ const Main = {
 
 globalThis.__wiFakes = {
     'gi://GLib': { default: GLib },
+    'gi://Meta': { default: Meta },
     'resource:///org/gnome/shell/ui/main.js': Main,
 };
 
@@ -633,6 +638,49 @@ test('a switch shortcut on the primary still says why it did nothing', () => {
 
     assert.equal(lines.length, 1);
     assert.match(lines[0], /no-op: .*PRIMARY/);
+});
+
+test('forward-to-primary routes switch and move-window shortcuts to native workspaces', () => {
+    const ext = makeExtension();
+    ext._settings.set('forward-to-primary', true);
+    const browser = new ShellWindow({ monitor: 0, wmClass: 'browser' });
+    windows.push(browser);
+    browser.activate();
+
+    const movedWorkspaces = [];
+    const movedWindows = [];
+    const workspaces = [0, 1, 2].map(i => ({
+        index: i,
+        get_neighbor: dir => workspaces[i + dir] ?? null,
+    }));
+    let activeIdx = 0;
+
+    globalThis.workspace_manager = {
+        n_workspaces: workspaces.length,
+        get_active_workspace: () => workspaces[activeIdx],
+        get_workspace_by_index: i => workspaces[i],
+    };
+    Main.wm.actionMoveWorkspace = ws => {
+        activeIdx = ws.index;
+        movedWorkspaces.push(ws.index);
+    };
+    Main.wm.actionMoveWindow = (win, ws) => {
+        activeIdx = ws.index;
+        movedWindows.push([win, ws.index]);
+    };
+
+    try {
+        ext._switchRelative(1);
+        ext._switchTo(2);
+        ext._moveFocused(-1);
+    } finally {
+        delete globalThis.workspace_manager;
+        delete Main.wm.actionMoveWorkspace;
+        delete Main.wm.actionMoveWindow;
+    }
+
+    assert.deepEqual(movedWorkspaces, [1, 2]);
+    assert.deepEqual(movedWindows, [[browser, 1]]);
 });
 
 test('an unmanageable window is never adopted and never wired', () => {
