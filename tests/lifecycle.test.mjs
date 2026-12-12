@@ -228,6 +228,7 @@ function makeExtension({ dynamic = false, count = 4, debug = false, settings = {
         _windowSignals: new Map(),
         _dedicatedSignals: new Map(),
         _dedicatedOrigin: new WeakMap(),
+        _dedicatedLastActive: new WeakMap(),
         _dedicatedMoving: false,
         _signals: [],
         _settleId: 0,
@@ -817,6 +818,7 @@ test('fullscreen-own-workspace maximized mode moves a primary window and returns
     const browser = new ShellWindow({ monitor: 0, wmClass: 'browser' });
     windows.push(other, browser);
     display.emit('window-created', browser);
+    browser.activate();
 
     const moved = [];
     const ws0 = { index: () => 0, list_windows: () => [other, browser] };
@@ -847,6 +849,30 @@ test('fullscreen-own-workspace maximized mode moves a primary window and returns
     }
 
     assert.deepEqual(moved, [[browser, 1], [browser, 0]]);
+});
+
+test('fullscreen-own-workspace ignores spurious maximized signals on wake or unfocused windows', () => {
+    const ext = makeExtension({ dynamic: true });
+    ext._settings.set('fullscreen-own-workspace', 'maximized');
+    const state = ext._registry.forConnector('HDMI-1');
+    const [files, browser] = ['files', 'browser'].map(wmClass => open({ wmClass }));
+    // Already maximized before watching (e.g. restored after screen unlock / monitor wake).
+    browser.maximized_horizontally = true;
+    browser.maximized_vertically = true;
+    ext._syncDedicatedWatchers();
+    browser.activate();
+
+    // Spurious re-emission on an already-maximized window must not spawn a new island.
+    browser._signals.emit('notify::maximized-horizontally');
+    assert.equal(state.activeIndex, 0);
+    assert.equal(state.indexOf(browser), 0);
+
+    // Unfocused background window transitioning to maximized must not spawn a new island.
+    files.maximized_horizontally = true;
+    files.maximized_vertically = true;
+    files._signals.emit('notify::maximized-vertically');
+    assert.equal(state.activeIndex, 0);
+    assert.equal(state.indexOf(files), 0);
 });
 
 test('an unmanageable window is never adopted and never wired', () => {

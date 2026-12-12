@@ -50,6 +50,7 @@ export default class WorkspaceIslands extends Extension {
         this._windowSignals = new Map();
         this._dedicatedSignals = new Map();
         this._dedicatedOrigin = new WeakMap();
+        this._dedicatedLastActive = new WeakMap();
         this._dedicatedMoving = false;
         this._signals = [];
         this._settleId = 0;
@@ -161,6 +162,7 @@ export default class WorkspaceIslands extends Extension {
         }
         this._dedicatedSignals = null;
         this._dedicatedOrigin = null;
+        this._dedicatedLastActive = null;
 
         for (const [object, id] of this._signals ?? [])
             object.disconnect(id);
@@ -753,14 +755,18 @@ export default class WorkspaceIslands extends Extension {
             return;
         }
 
-        for (const window of this._shellWindows())
+        for (const window of this._shellWindows()) {
             this._watchDedicated(window);
+            this._dedicatedLastActive?.set(window, this._isDedicatedActive(window, mode));
+        }
     }
 
     _watchDedicated(window) {
         const mode = this._settings?.get_string?.('fullscreen-own-workspace') || 'off';
         if (mode === 'off' || !isManageable(window) || !this._dedicatedSignals || this._dedicatedSignals.has(window))
             return;
+
+        this._dedicatedLastActive?.set(window, this._isDedicatedActive(window, mode));
 
         const onState = () => this._onDedicatedStateChanged(window);
         const ids = [
@@ -769,6 +775,7 @@ export default class WorkspaceIslands extends Extension {
             window.connect('notify::maximized-vertically', onState),
             window.connect('unmanaged', () => {
                 this._dedicatedOrigin?.delete(window);
+                this._dedicatedLastActive?.delete(window);
                 const list = this._dedicatedSignals?.get(window);
                 if (list) {
                     for (const id of list)
@@ -791,19 +798,30 @@ export default class WorkspaceIslands extends Extension {
     }
 
     _onDedicatedStateChanged(window) {
-        if (this._layoutSettling || this._dedicatedMoving || !this._settings)
+        if (!this._settings)
             return;
 
         const mode = this._settings.get_string?.('fullscreen-own-workspace') || 'off';
         if (mode === 'off')
             return;
 
+        const active = this._isDedicatedActive(window, mode);
+        const prev = this._dedicatedLastActive?.get(window) ?? false;
+        this._dedicatedLastActive?.set(window, active);
+
+        // Edge-triggered only: ignore spurious re-emissions on monitor wake/unlock and layout settle.
+        if (active === prev || this._layoutSettling || this._dedicatedMoving)
+            return;
+
         this._dedicatedMoving = true;
         try {
-            if (this._isDedicatedActive(window, mode))
-                this._enterDedicatedWorkspace(window);
-            else
+            if (active) {
+                // Only user-initiated transitions on the focused window should spawn a new workspace.
+                if (window === global.display.focus_window)
+                    this._enterDedicatedWorkspace(window);
+            } else {
                 this._leaveDedicatedWorkspace(window);
+            }
         } finally {
             this._dedicatedMoving = false;
         }
