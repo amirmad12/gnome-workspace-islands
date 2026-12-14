@@ -222,7 +222,7 @@ export default class WorkspaceIslands extends Extension {
     _connectSignals() {
         this._connect(global.display, 'window-created', (_d, window) => {
             this._trackWindow(window);
-            this._watchDedicated(window);
+            this._watchDedicated(window, { isNew: true });
         });
 
         this._connect(global.display, 'window-entered-monitor', (_d, _index, window) => {
@@ -761,12 +761,13 @@ export default class WorkspaceIslands extends Extension {
         }
     }
 
-    _watchDedicated(window) {
+    _watchDedicated(window, { isNew = false } = {}) {
         const mode = this._settings?.get_string?.('fullscreen-own-workspace') || 'off';
         if (mode === 'off' || !isManageable(window) || !this._dedicatedSignals || this._dedicatedSignals.has(window))
             return;
 
-        this._dedicatedLastActive?.set(window, this._isDedicatedActive(window, mode));
+        const active = this._isDedicatedActive(window, mode);
+        this._dedicatedLastActive?.set(window, isNew ? false : active);
 
         const onState = () => this._onDedicatedStateChanged(window);
         const ids = [
@@ -785,6 +786,17 @@ export default class WorkspaceIslands extends Extension {
             }),
         ];
         this._dedicatedSignals.set(window, ids);
+
+        // A newly opened window that starts maximized/fullscreen should get its own workspace immediately.
+        if (isNew && active && !this._layoutSettling && !this._dedicatedMoving) {
+            this._dedicatedLastActive?.set(window, true);
+            this._dedicatedMoving = true;
+            try {
+                this._enterDedicatedWorkspace(window);
+            } finally {
+                this._dedicatedMoving = false;
+            }
+        }
     }
 
     _isDedicatedActive(window, mode) {

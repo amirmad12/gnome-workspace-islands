@@ -875,6 +875,24 @@ test('fullscreen-own-workspace ignores spurious maximized signals on wake or unf
     assert.equal(state.indexOf(files), 0);
 });
 
+test('fullscreen-own-workspace moves a newly opened window that starts maximized', () => {
+    const ext = makeExtension({ dynamic: true });
+    ext._settings.set('fullscreen-own-workspace', 'maximized');
+    const state = ext._registry.forConnector('HDMI-1');
+    const files = open({ wmClass: 'files' });
+
+    const browser = new ShellWindow({ monitor: 1, wmClass: 'brave-browser' });
+    browser.maximized_horizontally = true;
+    browser.maximized_vertically = true;
+    windows.push(browser);
+    display.emit('window-created', browser);
+
+    assert.equal(state.activeIndex, 1);
+    assert.equal(state.indexOf(browser), 1);
+    assert.equal(state.indexOf(files), 0);
+    assert.equal(display.focus_window, browser);
+});
+
 test('an unmanageable window is never adopted and never wired', () => {
     makeExtension();
     const desktop = open({ wmClass: 'ding', type: 1, canMinimize: false, skipTaskbar: true });
