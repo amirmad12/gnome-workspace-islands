@@ -20,6 +20,7 @@ export class MonitorState {
         this.activeIndex = 0;
         this._dynamic = dynamic;
         this._groups = Array.from({ length: MIN_SIZE }, () => new Set());
+        this._pinned = new Set();
         this._appRules = new Map();
 
         // Restored rules with no window yet; their empty workspace may be reclaimed.
@@ -198,9 +199,32 @@ export class MonitorState {
         return target;
     }
 
+    isPinned(window) {
+        return this._pinned.has(window);
+    }
+
+    togglePin(window) {
+        if (this.indexOf(window) === -1)
+            return false;
+
+        if (this._pinned.delete(window))
+            return false;
+
+        this._pinned.add(window);
+        const from = this.indexOf(window);
+        if (from !== -1 && from !== this.activeIndex) {
+            this._groups[from].delete(window);
+            this._place(window, this.activeIndex);
+            show(window);
+            this._reconcileEmpties();
+        }
+        return true;
+    }
+
     // Batch callers skip reconcile: collapsing mid-batch strands notes of windows already released.
     untrack(window, { reconcile = true } = {}) {
         const from = this.indexOf(window);
+        this._pinned.delete(window);
 
         for (const group of this._groups)
             group.delete(window);
@@ -214,11 +238,22 @@ export class MonitorState {
         if (index < 0 || index >= this.size || index === this.activeIndex)
             return false;
 
-        for (const window of this.windowsOn(index))
-            show(window, { animate });
+        const oldIndex = this.activeIndex;
+        const pinnedHere = this.windowsOn(oldIndex).filter(w => this._pinned.has(w));
+        for (const window of pinnedHere) {
+            this._groups[oldIndex].delete(window);
+            this._place(window, index);
+        }
 
-        for (const window of this.windowsOn(this.activeIndex))
-            hide(window, { animate });
+        for (const window of this.windowsOn(index)) {
+            if (!this._pinned.has(window))
+                show(window, { animate });
+        }
+
+        for (const window of this.windowsOn(oldIndex)) {
+            if (!this._pinned.has(window))
+                hide(window, { animate });
+        }
 
         this.activeIndex = index;
 

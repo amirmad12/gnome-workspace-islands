@@ -12,6 +12,7 @@ import { placementConnector } from './placement.js';
 import { Keybindings } from './keybindings.js';
 import { Persistence } from './persistence.js';
 import { Indicator } from './indicator.js';
+import { DotBar } from './dotBar.js';
 import { SwitcherPopup } from './switcherPopup.js';
 import { SlideController } from './slide.js';
 import { isApplying, isHiddenByUs, forget } from './visibility.js';
@@ -72,6 +73,13 @@ export default class WorkspaceIslands extends Extension {
 
         this._indicator = new Indicator({
             getFocusedState: () => this._registry?.forFocusedMonitor() ?? null,
+        });
+
+        this._dotBar = new DotBar({
+            settings: this._settings,
+            getStates: () => this._registry?.states ?? [],
+            onSwitch: (state, index) =>
+                this._requestSwitch(state, index, index > state.activeIndex),
         });
 
         this._popup = new SwitcherPopup(this._settings);
@@ -136,6 +144,9 @@ export default class WorkspaceIslands extends Extension {
 
         this._indicator?.destroy();
         this._indicator = null;
+
+        this._dotBar?.destroy();
+        this._dotBar = null;
 
         this._popup?.destroy();
         this._popup = null;
@@ -294,6 +305,11 @@ export default class WorkspaceIslands extends Extension {
             });
         }
 
+        this._connect(this._settings, 'changed::toggle-pin-window', () => {
+            this._keys.removeAll();
+            this._bindKeys();
+        });
+
         // Anything taking focus ends the hold _focusActive() sets for an empty workspace.
         this._connect(global.display, 'notify::focus-window', () => {
             if (global.display.focus_window)
@@ -339,6 +355,7 @@ export default class WorkspaceIslands extends Extension {
             this._registry.forConnector(connector)?.untrack(window);
 
         this._indicator?.sync();
+        this._dotBar?.sync();
     }
 
     _connect(object, signal, callback) {
@@ -435,6 +452,7 @@ export default class WorkspaceIslands extends Extension {
 
         state.track(window, index, { trustPlacement });
         this._indicator?.sync();
+        this._dotBar?.sync();
 
         if (this._windowSignals.has(window))
             return;
@@ -445,6 +463,7 @@ export default class WorkspaceIslands extends Extension {
                 this._registry?.untrackEverywhere(window);
                 this._disconnectWindow(window);
                 this._indicator?.sync();
+        this._dotBar?.sync();
             }),
             window.connect('notify::minimized', () => {
                 this._onMinimizedChanged(window);
@@ -502,6 +521,28 @@ export default class WorkspaceIslands extends Extension {
         this._keys.add('switch-prev', () => this._switchRelative(-1));
         this._keys.add('move-window-to-next', () => this._moveFocused(1));
         this._keys.add('move-window-to-prev', () => this._moveFocused(-1));
+
+        if (this._settings.get_strv('toggle-pin-window').length > 0)
+            this._keys.add('toggle-pin-window', () => this._togglePinFocused());
+    }
+
+    _togglePinFocused() {
+        const window = global.display.focus_window;
+        if (!window)
+            return;
+
+        const state = this._registry.forWindow(window);
+        if (!state) {
+            if (window.is_on_all_workspaces?.())
+                window.unstick?.();
+            else
+                window.stick?.();
+            return;
+        }
+
+        const pinned = state.togglePin(window);
+        this._afterChange(
+            `${pinned ? 'pinned' : 'unpinned'} "${window.get_title()}" on ${state.connector}`);
     }
 
     _switchTo(index, forward) {
@@ -661,6 +702,7 @@ export default class WorkspaceIslands extends Extension {
     _afterChange(message) {
         this._persistence?.scheduleSave(this._registry);
         this._indicator?.sync();
+        this._dotBar?.sync();
         this._log(message);
     }
 
@@ -800,11 +842,12 @@ export default class WorkspaceIslands extends Extension {
     }
 
     _isDedicatedActive(window, mode) {
+        const isFullscreen = Boolean(window.is_fullscreen?.() ?? window.fullscreen);
         if (mode === 'fullscreen')
-            return Boolean(window.is_fullscreen?.() ?? window.fullscreen);
+            return isFullscreen;
 
         if (mode === 'maximized')
-            return Boolean(window.maximized_horizontally && window.maximized_vertically);
+            return isFullscreen || Boolean(window.maximized_horizontally && window.maximized_vertically);
 
         return false;
     }

@@ -22,6 +22,7 @@ const SHORTCUTS = [
     ['switch-to-8', 'Switch to workspace 8'],
     ['move-window-to-prev', 'Move window to previous workspace'],
     ['move-window-to-next', 'Move window to next workspace'],
+    ['toggle-pin-window', 'Pin/unpin window across workspaces'],
 ];
 
 export default class WorkspaceIslandsPreferences extends ExtensionPreferences {
@@ -102,6 +103,9 @@ export default class WorkspaceIslandsPreferences extends ExtensionPreferences {
             ['switcher-popup', _('On-screen indicator'),
                 _('The workspace dots GNOME shows on a switch, on the monitor ' +
                 'that changed.')],
+            ['secondary-dot-bar', _('Secondary monitor dot bar'),
+                _('Show a persistent clickable pill of workspace dots at the ' +
+                'top of each secondary monitor (auto-hides in fullscreen).')],
             ['follow-moved-window', _('Follow moved window'),
                 _('Switch to the destination workspace and keep focus when ' +
                 'moving a window with a shortcut, matching GNOME.')],
@@ -117,7 +121,7 @@ export default class WorkspaceIslandsPreferences extends ExtensionPreferences {
         }
 
         const dedicatedValues = ['off', 'fullscreen', 'maximized'];
-        const dedicatedLabels = [_('Off'), _('Fullscreen (F11)'), _('Maximized')];
+        const dedicatedLabels = [_('Off'), _('Fullscreen (F11)'), _('Maximized & Fullscreen')];
         const dedicated = new Adw.ComboRow({
             title: _('Own workspace for fullscreen'),
             subtitle: _('Move a fullscreen or maximized window to its own ' +

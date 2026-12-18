@@ -51,6 +51,16 @@
       </description>
     </key>
 
+    <key name="secondary-dot-bar" type="b">
+      <default>false</default>
+      <summary>Show a persistent clickable workspace dot bar on secondary monitors</summary>
+      <description>
+        Displays a compact pill of clickable workspace dots at the top center
+        of each secondary monitor, automatically hidden in fullscreen and in
+        the overview.
+      </description>
+    </key>
+
     <key name="follow-moved-window" type="b">
       <default>false</default>
       <summary>Switch to the destination workspace when moving a window</summary>
@@ -154,6 +164,11 @@
     <key name="move-window-to-prev" type="as">
       <default><![CDATA[['<Super><Alt><Shift>Left']]]></default>
       <summary>Move the focused window to the previous virtual workspace</summary>
+    </key>
+
+    <key name="toggle-pin-window" type="as">
+      <default><![CDATA[[]]]></default>
+      <summary>Pin or unpin the focused window across all workspaces on its monitor</summary>
     </key>
 
   </schema>

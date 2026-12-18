@@ -1,1 +1,30 @@
-/* Deliberately empty: every widget borrows a style class the shell theme already defines. */
+/* Workspace Islands secondary monitor dot bar */
+
+.wi-dot-bar {
+    background-color: rgba(24, 24, 28, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 5px 9px;
+    spacing: 6px;
+}
+
+.wi-dot-bar-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.55);
+    transition-duration: 140ms;
+}
+
+.wi-dot-bar-dot:hover {
+    background-color: rgba(255, 255, 255, 0.85);
+}
+
+.wi-dot-bar-dot-empty {
+    background-color: rgba(255, 255, 255, 0.25);
+}
+
+.wi-dot-bar-dot-active {
+    width: 22px;
+    background-color: rgba(255, 255, 255, 0.95);
+}

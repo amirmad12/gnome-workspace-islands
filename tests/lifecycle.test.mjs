@@ -893,6 +893,30 @@ test('fullscreen-own-workspace moves a newly opened window that starts maximized
     assert.equal(display.focus_window, browser);
 });
 
+test('toggle-pin-window keeps a window visible across secondary workspace switches', () => {
+    const ext = makeExtension();
+    const state = ext._registry.forConnector('HDMI-1');
+    const [files, notes] = ['files', 'notes'].map(wmClass => open({ wmClass }));
+    notes.activate();
+
+    ext._togglePinFocused();
+    assert.equal(state.isPinned(notes), true);
+
+    ext._commitSwitch(state, 1, { slid: false, announce: false });
+    assert.equal(state.activeIndex, 1);
+    assert.equal(isShown(notes), true);
+    assert.equal(isParked(files), true);
+
+    // Unpin and switch back -> notes stays parked on workspace 1.
+    notes.activate();
+    ext._togglePinFocused();
+    assert.equal(state.isPinned(notes), false);
+
+    ext._commitSwitch(state, 0, { slid: false, announce: false });
+    assert.equal(isParked(notes), true);
+    assert.equal(isShown(files), true);
+});
+
 test('an unmanageable window is never adopted and never wired', () => {
     makeExtension();
     const desktop = open({ wmClass: 'ding', type: 1, canMinimize: false, skipTaskbar: true });
