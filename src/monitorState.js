@@ -276,7 +276,7 @@ export class MonitorState {
 
         this.rememberApp(window, index);
 
-        if (index === this.activeIndex)
+        if (index === this.activeIndex || this._pinned.has(window))
             show(window);
         else
             hide(window);
@@ -290,7 +290,7 @@ export class MonitorState {
     reapply() {
         for (let i = 0; i < this.size; i++) {
             for (const window of this.windowsOn(i)) {
-                if (i === this.activeIndex)
+                if (i === this.activeIndex || this._pinned.has(window))
                     show(window, { animate: false });
                 else
                     hide(window, { animate: false });

@@ -108,8 +108,11 @@ export class DotBar {
 
     _updateVisibility() {
         const overviewVisible = Boolean(Main.overview?.visible);
-        for (const pill of this._pills.values())
-            pill.visible = !overviewVisible;
+        for (const [connector, pill] of this._pills.entries()) {
+            const idx = monitorIndexOf(connector);
+            const monitor = Main.layoutManager?.monitors?.[idx];
+            pill.visible = !overviewVisible && !monitor?.inFullscreen;
+        }
     }
 
     _clearPills() {
