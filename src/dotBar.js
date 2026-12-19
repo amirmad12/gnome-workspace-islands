@@ -61,7 +61,6 @@ export class DotBar {
                     y_align: Clutter.ActorAlign.CENTER,
                 });
                 Main.layoutManager.addChrome(pill, {
-                    affectsInputRegion: true,
                     trackFullscreen: true,
                 });
                 this._pills.set(state.connector, pill);

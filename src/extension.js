@@ -75,12 +75,17 @@ export default class WorkspaceIslands extends Extension {
             getFocusedState: () => this._registry?.forFocusedMonitor() ?? null,
         });
 
-        this._dotBar = new DotBar({
-            settings: this._settings,
-            getStates: () => this._registry?.states ?? [],
-            onSwitch: (state, index) =>
-                this._requestSwitch(state, index, index > state.activeIndex),
-        });
+        try {
+            this._dotBar = new DotBar({
+                settings: this._settings,
+                getStates: () => this._registry?.states ?? [],
+                onSwitch: (state, index) =>
+                    this._requestSwitch(state, index, index > state.activeIndex),
+            });
+        } catch (e) {
+            console.warn(`workspace-islands: dot bar disabled: ${e}`);
+            this._dotBar = null;
+        }
 
         this._popup = new SwitcherPopup(this._settings);
 
